@@ -111,6 +111,19 @@
     body.print-tabla section.sec-inicio>*{display:none}
     body.print-tabla section.sec-inicio .gtab{display:table;width:100%}
   }
+  /* --- Gap-fill inline: la oracion no se parte en bloques (portado del sitio principal) --- */
+  .gapfill{line-height:2.5;max-width:62ch}
+  .gapfill .gap{display:inline-block;white-space:nowrap}
+  .gapfill input[type=text]{display:inline-block;vertical-align:baseline;font:inherit;
+    width:7ch;padding:0 .3rem;border:none;border-bottom:2px solid var(--line);
+    border-radius:0;background:transparent;text-align:center;color:inherit}
+  .gapfill input[type=text]:focus{outline:none;border-bottom-color:var(--red);background:var(--paper)}
+  .gapfill input[type=text][data-state=ok]{border-bottom-color:#2f7d4f;color:#2f7d4f}
+  .gapfill input[type=text][data-state=bad]{border-bottom-color:var(--red);color:var(--red)}
+  .gapfill .hint{font-size:.85em;color:var(--muted);margin-left:.25rem}
+  @media (prefers-reduced-motion:no-preference){
+    .gapfill input[type=text]{transition:border-color .15s ease,background-color .15s ease}
+  }
 </style>
 </head>
 <body>
@@ -169,11 +182,43 @@
 <script>
 window.__EA_RUN=function(){
   const D=window.SEQUENCE_DATA, app=document.getElementById('app');
+
+  // Ancho del hueco: en A1-A2 insinua la longitud; B1+ fijo.
+  function gapAncho(niv,resp){
+    return (niv==='A1'||niv==='A2') ? Math.max(String(resp==null?'':resp).length+2,5) : 7;
+  }
+  // La oracion como UN parrafo con los huecos en el flujo. Soporta N huecos:
+  // el split anterior descartaba todo lo que viniera tras el segundo ___.
+  function construirGapFill(ex,niv,esc,el){
+    const p=el('p','prompt gapfill');
+    const partes=esc(ex.texto==null?'':ex.texto).split('___');
+    const ancho=gapAncho(niv,ex.respuesta);
+    const inputs=[];
+    partes.forEach(function(seg,i){
+      if(i>0){
+        const m=seg.match(/^\s*\([^)]*\)/);
+        const pista=m?m[0]:'';
+        const g=el('span','gap');
+        const inp=el('input');inp.type='text';inp.style.width=ancho+'ch';
+        g.appendChild(inp);
+        if(pista)g.insertAdjacentHTML('beforeend','<span class="hint">'+pista+'</span>');
+        p.appendChild(g);inputs.push(inp);
+        p.insertAdjacentHTML('beforeend',pista?seg.slice(pista.length):seg);
+      } else {
+        p.insertAdjacentHTML('beforeend',seg);
+      }
+    });
+    return {p:p,inputs:inputs};
+  }
   if(!D) return; app.innerHTML='';
-  function normalize(s){ if(s==null)return''; s=String(s).toLowerCase().trim();
+  function normalize(s){ if(s==null)return'';
+    // Los apostrofos se normalizan ANTES del mapa: si no, "it\u2019s" (movil) nunca
+    // coincide con "it's" y toda contraccion escrita en telefono se marca mal.
+    s=String(s).replace(/[\u2018\u2019\u02BC\u00B4\u0060]/g,"'")
+      .toLowerCase().replace(/\s+'/g,"'").trim();
     const c={"i'm":"i am","you're":"you are","he's":"he is","she's":"she is","it's":"it is","we're":"we are","they're":"they are","isn't":"is not","aren't":"are not","don't":"do not","doesn't":"does not","didn't":"did not","can't":"cannot","won't":"will not","i've":"i have","you've":"you have","we've":"we have","they've":"they have","that's":"that is","what's":"what is"};
     for(const k in c){s=s.replace(new RegExp("\\b"+k.replace("'","'?")+"\\b","g"),c[k]);}
-    s=s.replace(/[‘’`]/g,"'").normalize('NFD').replace(/[̀-ͯ]/g,'');
+    s=s.normalize('NFD').replace(/[̀-ͯ]/g,'');
     return s.replace(/[.,;:!?]/g,'').replace(/\s+/g,' ').trim(); }
   function eq(a,b){return normalize(a)===normalize(b);}
   const graders=[];
@@ -311,9 +356,9 @@ window.__EA_RUN=function(){
         ['true','false'].forEach(v=>{const btn=el('button',null,'');btn.textContent=v==='true'?'✔ True':'✗ False';btn.onclick=()=>{sel=v;tf.querySelectorAll('button').forEach(x=>x.classList.remove('sel'));btn.classList.add('sel');};tf.appendChild(btn);});
         box.appendChild(tf);getVal=()=>sel;correct=String(ex.respuesta);break;}
       case 'gap_fill':{
-        const parts=esc(ex.texto).split('___');const p=el('p','prompt');const inp=el('input');inp.type='text';inp.className='inline-gap';
-        p.innerHTML=parts[0];p.appendChild(inp);p.insertAdjacentHTML('beforeend',parts[1]||'');box.appendChild(p);
-        getVal=()=>inp.value;correct=ex.respuesta;break;}
+        const gf=construirGapFill(ex,D.nivel,esc,el);box.appendChild(gf.p);
+        getVal=()=>gf.inputs.map(x=>x.value).join(' ').trim();
+        correct=ex.respuesta;break;}
       case 'unscramble':{
         box.appendChild(el('div','instr','Put the words in order to make a correct sentence.'));
         const sc=el('div','scrambled');const ws=(ex.palabras||[]).slice();for(let i=ws.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[ws[i],ws[j]]=[ws[j],ws[i]];}if(ws.length>2&&ws.join(' ')===(ex.palabras||[]).join(' '))ws.push(ws.shift());ws.forEach(w=>sc.appendChild(el('span',null,esc(w))));box.appendChild(sc);
