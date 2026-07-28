@@ -238,11 +238,11 @@ window.__EA_RUN=function(){
   mh.appendChild(tags);
   // Mode bar: every page is an entry point to the full sequence (lesson + practice + test)
   if(D.id){const mb=el('div','modebar');
-    [['📖 Lesson','../leccion/'],['✏️ Practice','../preview/'],['✓ Test','../evaluacion/']].forEach(([lbl,dir])=>{
-      const a=el('a',dir==='../preview/'?'on':null,lbl);a.href=dir+D.id+'.html';mb.appendChild(a);});
-    mb.appendChild(el('a',null,'🎲 Exercise Generator')).href='../herramientas/generador-ejercicios.html';
-    mb.appendChild(el('a',null,'🧩 Class Generator')).href='../herramientas/generador-clases.html';
-    mb.appendChild(el('a',null,'✦ 3D Map')).href='../herramientas/mapa-3d.html';
+    [['📖 Lesson',(SITE_BASE+'/leccion/')],['✏️ Practice',(SITE_BASE+'/preview/')],['✓ Test',(SITE_BASE+'/evaluacion/')]].forEach(([lbl,dir])=>{
+      const a=el('a',dir===(SITE_BASE+'/preview/')?'on':null,lbl);a.href=dir+D.id+'.html';mb.appendChild(a);});
+    mb.appendChild(el('a',null,'🎲 Exercise Generator')).href=(SITE_BASE+'/herramientas/generador-ejercicios.html');
+    mb.appendChild(el('a',null,'🧩 Class Generator')).href=(SITE_BASE+'/herramientas/generador-clases.html');
+    mb.appendChild(el('a',null,'✦ 3D Map')).href=(SITE_BASE+'/herramientas/mapa-3d.html');
     mh.appendChild(mb);}
   app.appendChild(mh);
 
