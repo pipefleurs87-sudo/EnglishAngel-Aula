@@ -166,7 +166,7 @@ const ARQ={tiempo_verbal:0xC9962F,modales:0xCC4A3C,vocabulario:0x4FA3A5,joined_e
 async function boot(){
   if(!token){ return fail('Este link no es válido. Pídele a Felipe tu link personal.'); }
   $('backlink').href='estudiante.html?t='+encodeURIComponent(token);
-  let est, temas, bestById={}, lastById={}, countById={}, pendingById=new Set();
+  let est, temas, bestById={}, lastById={}, countById={}, pendingById=new Set(), completedById=new Set();
   try{
     const ref=db.collection('estudiantes').doc(token);
     const [snap, tj, rq, tq]=await Promise.all([
@@ -181,12 +181,26 @@ async function boot(){
     temas = cat.map(t=>({id:t.id,n:t.nivel,a:t.area||'',t:t.tema,q:t.arquetipo||'tiempo_verbal',h:t.habilidades||[]}));
     const _res=rq.docs.map(d=>d.data());
     bestById=aggBest(_res); lastById=aggLast(_res); countById=aggCount(_res);
-    tq.docs.forEach(d=>{ const t=d.data(); if(t.estado!=='hecha' && t.temaId) pendingById.add(t.temaId); });
+    tq.docs.forEach(d=>{
+      const t=d.data();
+      if(!t.temaId) return;
+      if(t.estado==='hecha'){
+        // Una tarea puede quedar marcada como hecha aunque el resultado no se haya
+        // guardado (por ejemplo, una lección o una desconexión al terminar).
+        // La estrella reconoce el compromiso, sin inventar un puntaje.
+        completedById.add(t.temaId);
+        if(!(t.temaId in lastById)){
+          const f=t.fecha;
+          const ms=f&&f.toMillis?f.toMillis():(f&&f.seconds!=null?f.seconds*1000:new Date(f).getTime());
+          if(!isNaN(ms)) lastById[t.temaId]=ms;
+        }
+      }else pendingById.add(t.temaId);
+    });
   }catch(e){ console.error(e); return fail('No se pudo cargar tu galaxia. Revisa tu conexión e intenta de nuevo.'); }
-  build(est, temas, bestById, pendingById, lastById, countById);
+  build(est, temas, bestById, pendingById, lastById, countById, completedById);
 }
 
-function build(est, TEMAS, bestById, pendingById, lastById, countById){
+function build(est, TEMAS, bestById, pendingById, lastById, countById, completedById){
   const ORDER=ORDER_ALL.filter(l=>TEMAS.some(t=>t.n===l));
   $('hName').innerHTML='Galaxia de '+esc((est.nombre||'').split(' ')[0])+' <span class="angel">✦</span>';
   $('hLevel').textContent='NIVEL '+(est.nivel||'—')+' · '+TEMAS.length+' TEMAS · A1 → C2';
@@ -265,7 +279,9 @@ function build(est, TEMAS, bestById, pendingById, lastById, countById){
     const y=arr.length===1?0:1-(i/(arr.length-1))*2;
     const rr=Math.sqrt(Math.max(0,1-y*y)),th=GA*i;
     const p=new THREE.Vector3(C.x+rc*rr*Math.cos(th),C.y+rc*y*.72,C.z+rc*rr*Math.sin(th));
-    const score=(t.id in bestById)?bestById[t.id]:null;
+    const completedOnly=!(t.id in bestById)&&completedById.has(t.id);
+    // 75 solo controla el brillo mínimo; la interfaz aclara que no es una nota.
+    const score=(t.id in bestById)?bestById[t.id]:(completedOnly?75:null);
     const st=scoreState(score);
     const lastMs=(t.id in lastById)?lastById[t.id]:null;
     const days=lastMs!=null?(Date.now()-lastMs)/86400000:null;
@@ -296,7 +312,7 @@ function build(est, TEMAS, bestById, pendingById, lastById, countById){
     let reviewRing=null;
     if(reviewed){ reviewRing=new THREE.Sprite(new THREE.SpriteMaterial({map:RING,color:0x4FA3A5,transparent:true,opacity:.8,depthWrite:false}));
       reviewRing.position.copy(p);reviewRing.scale.setScalar(9);root.add(reviewRing);}
-    const nd={t,mesh,glow,ring,reviewRing,core,coreOp,igRing,justLit,igT:Math.random()*2.4,base:p.clone(),phase:Math.random()*Math.PI*2,vis:true,score,scoreState:st,pending,days,fresh,attempts,reviewed,gbase:STATE_GLOW[st]*fresh*glowMult};
+    const nd={t,mesh,glow,ring,reviewRing,core,coreOp,igRing,justLit,igT:Math.random()*2.4,base:p.clone(),phase:Math.random()*Math.PI*2,vis:true,score,completedOnly,scoreState:st,pending,days,fresh,attempts,reviewed,gbase:STATE_GLOW[st]*fresh*glowMult};
     nd.tOpMesh=mesh.material.opacity;nd.tOpGlow=gm.opacity;nd.tGbase=nd.gbase;nd.tOpCore=coreOp;
     nodes.push(nd);nodeByid[t.id]=nd;
    });
@@ -357,7 +373,7 @@ function build(est, TEMAS, bestById, pendingById, lastById, countById){
   function hover(e){if(drag)return;const t=pick(e);
    if(t){const nd=nodeByid[t.id];cv.style.cursor='pointer';hovered=t;
     tip.style.display='block';
-    const sl=nd.score==null?'Sin practicar':('Mejor: '+nd.score+'%');
+    const sl=nd.completedOnly?'Tarea completada':(nd.score==null?'Sin practicar':('Mejor: '+nd.score+'%'));
     const fl=freshLabel(nd.days);
     tip.innerHTML='<div class="tt">'+t.t+'</div><div class="tm">'+LVLNAME[t.n]+' · '+t.a+'</div><div class="ts sc-'+nd.scoreState+'">'+(nd.pending?'◎ tarea pendiente · ':'')+(nd.reviewed?'✦ repasado · ':'')+sl+(fl?' · '+fl:'')+'</div>';
     tip.style.left=Math.min(innerWidth-280,e.clientX+16)+'px';tip.style.top=Math.max(8,e.clientY-14)+'px';}
@@ -369,7 +385,7 @@ function build(est, TEMAS, bestById, pendingById, lastById, countById){
    const nd=nodeByid[t.id];
    $('p-lvl').textContent=LVLNAME[t.n]+' · '+t.a;
    $('p-title').textContent=t.t;
-   $('p-score').innerHTML=nd.score==null?'<span class="ns">Nunca practicado — ¡tu primera estrella te espera!</span>':('Tu mejor score: <b class="sc-'+nd.scoreState+'">'+nd.score+'%</b>'+(nd.reviewed?' <span style="color:var(--teal)">· ✦ repasado</span>':'')+(nd.days!=null?'<br><span class="ns" style="font-style:normal;color:'+(nd.days>FRESH_COLD?'#e06a5c':'#8b94a0')+'">'+freshLabel(nd.days)+'</span>':''));
+   $('p-score').innerHTML=nd.completedOnly?'<span class="sc-'+nd.scoreState+'">Tarea completada</span><br><span class="ns" style="font-style:normal">Aún no hay un puntaje registrado.</span>':(nd.score==null?'<span class="ns">Nunca practicado — ¡tu primera estrella te espera!</span>':('Tu mejor score: <b class="sc-'+nd.scoreState+'">'+nd.score+'%</b>'+(nd.reviewed?' <span style="color:var(--teal)">· ✦ repasado</span>':'')+(nd.days!=null?'<br><span class="ns" style="font-style:normal;color:'+(nd.days>FRESH_COLD?'#e06a5c':'#8b94a0')+'">'+freshLabel(nd.days)+'</span>':'')));
    $('p-pend').style.display=nd.pending?'block':'none';
    $('p-skills').innerHTML=(t.h||[]).map(s=>'<span>'+s+'</span>').join('');
    $('p-practice').href='ejercicio.html?t='+encodeURIComponent(token)+'&tema='+encodeURIComponent(t.id);
